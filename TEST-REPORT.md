@@ -1,4 +1,4 @@
-# Nak Voxel Studio 1.0 verification
+# Nak Voxel Studio 1.0 verification (historical baseline)
 
 **Bedrock runtime behavior remains unverified.** This build targets Bedrock Edition 26.0 (1.26.0 in the files). Java Edition is outside the scope of the exporter.
 

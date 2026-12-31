@@ -1,7 +1,7 @@
 {
   "name": "nak-voxel-studio",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -9,6 +9,7 @@
     "samples": "node scripts/samples.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:ui": "node tests/browser.mjs",
+    "test:ux": "node tests/ux.mjs",
     "package": "node scripts/release.mjs",
     "start": "node scripts/serve.mjs"
   },

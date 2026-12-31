@@ -108,7 +108,7 @@ select:focus {
 }
 button.primary {
   border-color: #b797ff60;
-  background: linear-gradient(#a37afa, #885af3);
+  background: linear-gradient(#8251e1, #6936ca);
   color: white;
   box-shadow:
     inset 0 1px #ffffff1f,
@@ -116,7 +116,7 @@ button.primary {
   font-weight: 620;
 }
 button.primary:hover:not(:disabled) {
-  background: linear-gradient(#b18bff, #976bf9);
+  background: linear-gradient(#8756e4, #713fd5);
 }
 button.soft,
 .agent {
@@ -1260,8 +1260,10 @@ footer button svg {
   box-shadow: 0 14px 52px #08091380;
   padding: 5px;
   border-radius: 10px;
-  max-width: 290px;
-  min-width: 180px;
+  max-width: min(290px, 95vw);
+  min-width: min(180px, 90vw);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
 }
 #popup button {
   display: flex;
@@ -1293,6 +1295,31 @@ dialog {
   box-shadow: 0 35px 130px #07081188;
   width: min(442px, 95vw);
   max-height: 92dvh;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dialogTop,
+.dialogFoot {
+  flex: none;
+}
+.dialogBody {
+  overflow: auto;
+  min-height: 0;
+}
+button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+.marker:focus-visible {
+  z-index: 5;
+}
+.faceTarget {
+  color: var(--soft);
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 dialog::backdrop {
   background: #08091298;
@@ -1632,9 +1659,7 @@ ol {
   .section {
     padding: 10px 12px;
   }
-  .timeActions button[data-do='deleteKeys'] {
-    display: none;
-  }
+
   #stageTop,
   #stageBottom {
     left: 9px;
@@ -1689,7 +1714,6 @@ ol {
     background: #191a22;
     border-radius: 8px;
   }
-  #viewMode,
   #status {
     display: none;
   }
@@ -1759,7 +1783,7 @@ ol {
   #clock small,
   .trackLabels small,
   .trackLabels button,
-  .ruler em:nth-child(even) {
+  .ruler em:nth-child(even):not(:last-child) {
     display: none;
   }
   .trackLabels > div,
@@ -1817,7 +1841,7 @@ ol {
     margin-top: 0;
   }
   #tools button:last-child:before,
-  #stageBottom,
+  #tips,
   #actionHint {
     display: none;
   }
@@ -1850,5 +1874,44 @@ ol {
   }
   #empty button {
     font-size: 12px;
+  }
+}
+
+@media (max-height: 575px) {
+  #stageBottom {
+    bottom: 54px;
+  }
+  .dialogTop,
+  .dialogFoot {
+    padding: 6px 12px;
+  }
+  .dialogBody {
+    padding: 8px 12px;
+  }
+}
+@media (max-width: 680px) {
+  #stageTop {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .timeActions {
+    gap: 2px;
+  }
+  .timeActions .soft {
+    padding: 4px;
+  }
+  .transport {
+    overflow-x: auto;
+  }
+  .ruler em:last-child {
+    transform: translateX(-80%);
+  }
+  .dialogFoot {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .dialogFoot button {
+    padding-inline: 8px;
   }
 }

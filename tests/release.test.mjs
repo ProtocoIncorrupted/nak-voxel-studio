@@ -12,7 +12,7 @@ test('release rebuilds the HTML and samples before creating the source ZIP', asy
   const dir = await mkdtemp(join(tmpdir(), 'nak-package-'))
   try {
     for (const name of ['src', 'scripts', 'Launch Nak Voxel Studio.cmd', '.gitignore',
-      'package.json', 'package-lock.json', 'README.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'docs/ember-fox.png', 'TEST-REPORT.md', 'LICENSE'])
+      'package.json', 'package-lock.json', 'README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'docs/ember-fox.png', 'TEST-REPORT.md', 'LICENSE'])
       await cp(join(root, name), join(dir, name), { recursive: true })
     await symlink(join(root, 'node_modules'), join(dir, 'node_modules'), 'junction')
     await mkdir(join(dir, 'tests'))

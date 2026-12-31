@@ -301,19 +301,25 @@ export class Renderer {
         }
       }
     }
-    if (opt.selected?.size || opt.hover != null || opt.outline) {
+    if (opt.selected?.size || opt.hover != null || opt.outline || opt.face) {
+      const faceId = opt.face ? opt.face.index * 6 + opt.face.face : -1
       const flags = a.voxels.map((v, i) =>
         opt.selected?.has(i) ? 1 : i === opt.hover ? 2 : v.b === opt.outline ? 3 : 0,
       )
       for (let j = W; j < hit.length - W; j++) {
         if (hit[j] === -1) continue
         const id = (hit[j] / 96) | 0,
-          f = flags[id]
+          f = hit[j] >> 4 === faceId ? 4 : flags[id]
         if (!f) continue
         const edge = (k) =>
-          hit[k] < 0 || (f === 3 ? flags[(hit[k] / 96) | 0] !== 3 : ((hit[k] / 96) | 0) !== id)
+          hit[k] < 0 ||
+          (f === 4
+            ? hit[k] >> 4 !== faceId
+            : f === 3
+              ? flags[(hit[k] / 96) | 0] !== 3
+              : ((hit[k] / 96) | 0) !== id)
         if (edge(j - 1) || edge(j + 1) || edge(j - W) || edge(j + W))
-          color[j] = f === 2 ? 0xffffffff : 0xffffb897
+          color[j] = f === 4 ? 0xff68faff : f === 2 ? 0xffffffff : 0xffffb897
         else if (f === 1 && ((j % W) + ((j / W) | 0)) % 8 < 2) color[j] = 0xffffc8ae
       }
     }

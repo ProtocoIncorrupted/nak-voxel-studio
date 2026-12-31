@@ -85,9 +85,10 @@ let cam = camera(project.entity),
 const asset = () => project[kind],
   boneData = () => asset().bones.find((b) => b.id === bone)
 const activeClip = () => asset().clips[clip],
-  current = () => pose(activeClip(), bone, time)
+  displayedClip = () => drag?.preview || activeClip(),
+  current = () => pose(displayedClip(), bone, time)
 const affected = () => asset().voxels.filter((v, i) => (selected.size ? selected.has(i) : v.b === bone))
-const atKey = (channel) => activeClip().tracks[bone]?.[channel]?.find((k) => k.t === snap(time))
+const atKey = (channel) => displayedClip().tracks[bone]?.[channel]?.find((k) => k.t === snap(time))
 const title = (text, items = '', symbol = '') =>
   `<div class="panelTitle">${icon(symbol, 17)}<h2>${esc(text)}</h2>${items}</div>`
 const section = (text, content, items = '') =>
@@ -139,8 +140,17 @@ function problem(err) {
 }
 function saveState() {
   return {
-    raw: JSON.stringify(project), kind, bone, clip, time, mode, tool, outline,
-    selected: [...selected], hidden: [...hidden], collapsed: [...collapsed],
+    raw: JSON.stringify(project),
+    kind,
+    bone,
+    clip,
+    time,
+    mode,
+    tool,
+    outline,
+    selected: [...selected],
+    hidden: [...hidden],
+    collapsed: [...collapsed],
     pixelFace: pixelFace && { ...pixelFace },
   }
 }
@@ -254,12 +264,13 @@ function draw() {
   if (!mesh) mesh = surface(asset(), hidden)
   const gizmo = ['position', 'rotation', 'scale', 'pivot'].includes(tool)
   renderer.draw(asset(), mesh, cam, {
-    clip: mode === 'Animate' ? activeClip() : null,
+    clip: mode === 'Animate' ? displayedClip() : null,
     time,
     grid,
     playing,
     selected,
     hover,
+    face: mode === 'Paint' ? activeFace() : null,
     outline: !playing && outline && !selected.size && mode !== 'Paint' ? bone : null,
     gizmo: gizmo ? bone : null,
     center:
@@ -283,8 +294,22 @@ function thumbnail(canvas, a) {
   canvas.width = canvas.height = 96
   canvas.getContext('2d').drawImage(portrait, 0, 0)
 }
+// Panel controls are recreated after edits. Match by action within the same
+// panel so duplicate tools in other panels never receive keyboard focus.
+function updatePanel(panel, html) {
+  const focused = document.activeElement
+  const action = panel.contains(focused) && focused.dataset.do
+  const marker = panel.contains(focused) && focused.dataset.marker
+  panel.innerHTML = html
+  if (!action && !marker) return
+  const next = [...panel.querySelectorAll('button:enabled')].find((b) =>
+    action ? b.dataset.do === action : b.dataset.marker === marker,
+  )
+  if (next?.getClientRects().length) next.focus({ preventScroll: true })
+}
+
 function render() {
-  if (!modal.open) popup.hidden = true
+  if (!modal.open) closeMenu()
   if (!boneData()) bone = 'root'
   if (!activeClip()) clip = 'idle'
   time = clamp(time, 0, activeClip().length)
@@ -337,30 +362,39 @@ function renderLeft() {
   const paletteBox = `<div class="palette">${title('Palette', btn('tool:pipette', 'Pipette', '', 'Pick a color'), 'SwatchBook')}
  <div class="swatches">${palette.map((c) => `<button style="background:${c}" data-do="swatch:${c}" aria-label="${c}" class="${c === color ? 'chosen' : ''}"></button>`).join('')}</div>
  <div class="customColor">${input('color', color, 'color', 'aria-label="Custom color"')}${input('hex', color.toUpperCase(), 'text', 'maxlength="7" aria-label="Color hex"')}</div></div>`
-  container.innerHTML =
+  updatePanel(
+    container,
     controls +
-    assetButton +
-    `<div class="rigHeader">Rig <small>${a.bones.length}</small>${btn('allEyes', 'Eye', '', 'Show all bones')}</div><div class="tree">${row(a.bones[0])}</div>` +
-    (['Model', 'Paint'].includes(mode) ? paletteBox : clips)
+      assetButton +
+      `<div class="rigHeader">Rig <small>${a.bones.length}</small>${btn('allEyes', 'Eye', '', 'Show all bones')}</div><div class="tree">${row(a.bones[0])}</div>` +
+      (['Model', 'Paint'].includes(mode) ? paletteBox : clips),
+  )
   $('.tree').scrollTop = old
   thumbnail($('#thumb'), a)
 }
 function renderTools() {
-  $('#tools').innerHTML = toolsets[mode]
-    .map(([id, symbol, label]) => btn('tool:' + id, symbol, '', label, tool === id ? 'chosen' : ''))
-    .join('')
-  $('#viewMode').innerHTML =
-    `<button data-do="camera">${icon('Box', 15)} ${viewName()} ${icon('ChevronDown', 13)}</button>`
+  updatePanel(
+    $('#tools'),
+    toolsets[mode]
+      .map(([id, symbol, label]) => btn('tool:' + id, symbol, '', label, tool === id ? 'chosen' : ''))
+      .join(''),
+  )
+  updatePanel(
+    $('#viewMode'),
+    `<button data-do="camera">${icon('Box', 15)} ${viewName()} ${icon('ChevronDown', 13)}</button>`,
+  )
   $('#tips').innerHTML =
     `<span>${icon('Mouse', 14)} Orbit</span><span><kbd>Shift</kbd> Pan</span><span>Scroll to zoom</span>`
-  $('#zoom').innerHTML =
+  updatePanel(
+    $('#zoom'),
     btn('grid', 'Grid3x3', '', 'Toggle grid', grid ? 'enabled' : '') +
-    '<i></i>' +
-    btn('zoomOut', 'Minus', '', 'Zoom out') +
-    btn('resetZoom', '', Math.round(cam.zoom * 100) + '%', 'Reset zoom') +
-    btn('zoomIn', 'Plus', '', 'Zoom in') +
-    '<i></i>' +
-    btn('fit', 'Scan', '', 'Frame model · Home')
+      '<i></i>' +
+      btn('zoomOut', 'Minus', '', 'Zoom out') +
+      btn('resetZoom', '', Math.round(cam.zoom * 100) + '%', 'Reset zoom') +
+      btn('zoomIn', 'Plus', '', 'Zoom in') +
+      '<i></i>' +
+      btn('fit', 'Scan', '', 'Frame model · Home'),
+  )
   $('#empty').innerHTML = asset().voxels.length
     ? ''
     : `<b>Your canvas is ready</b><p>Add a box or convert a GLB model.</p><div>${btn('box', 'Box', 'Add box', '', 'primary')}${btn('glb', 'Import', 'Import GLB')}</div>`
@@ -493,7 +527,7 @@ function renderRight() {
         `<div class="row">${btn('box', 'Box', 'Add box', '', 'primary')}${btn('glb', 'Import', 'GLB')}</div><p class="note">Click to select a voxel. Shift-click to add more, then assign the group to a bone.</p>`,
       )
   } else if (mode === 'Paint') {
-    const face = pixelFace && a.voxels[pixelFace.index] ? pixelFace : null
+    const face = activeFace()
     const v = face && a.voxels[face.index],
       id = face && FACES[face.face]
     const colors = v?.f?.[id] || Array(16).fill(v?.c || '#333544')
@@ -506,6 +540,7 @@ function renderRight() {
       section(
         'Face editor',
         `<div class="line">${face ? pick('face', id, Object.fromEntries(FACES.map((f) => [f, cap(f)]))) : '<span>Click a voxel first</span>'}<small>4 × 4</small></div>
+   ${v ? `<div class="faceTarget">${esc(pretty(v.b))} · (${v.p.join(', ')})</div>` : ''}
    <div id="pixels">${colors.map((c, k) => `<button data-do="pixel:${k}" style="background:${c}" aria-label="Pixel ${k + 1}" ${face ? '' : 'disabled'}></button>`).join('')}</div>
    ${face ? `<div class="row">${btn('paintFace', 'PaintBucket', 'Fill face')}${btn('clearFace', 'Eraser', 'Reset')}</div>` : ''}`,
       ) +
@@ -534,8 +569,7 @@ function renderRight() {
           ) +
           section(
             'Spawn egg',
-            line('Base', input('base', s.base, 'color')) +
-              line('Spots', input('spot', s.spot, 'color')),
+            line('Base', input('base', s.base, 'color')) + line('Spots', input('spot', s.spot, 'color')),
           )
         : section(
             'Item properties',
@@ -555,7 +589,7 @@ function renderRight() {
               '<p class="note">Player hand offset and rotation apply on export. Verify both camera views in Bedrock.</p>',
           ))
   }
-  r.innerHTML = settings + content
+  updatePanel(r, settings + content)
   r.scrollTop = scroll
 }
 function clipHint() {
@@ -591,16 +625,19 @@ function renderTimeline() {
   const ticks = Array.from(
     { length: count + 1 },
     (_, i) =>
-      `<em style="left:${(i * 100) / count}%">${((c.length * i) / count).toFixed(c.length <= 0.5 ? 2 : 1)}<small>s</small></em>`,
+      `<em style="left:${(i * 100) / count}%">${Number(((c.length * i) / count).toFixed(3))}<small>s</small></em>`,
   ).join('')
-  tl.innerHTML = `<div class="transport"><div class="clipSelect">${icon('Clapperboard', 17)}${pick('clip', clip, opts, 'Animation clip')}</div>
+  updatePanel(
+    tl,
+    `<div class="transport"><div class="clipSelect">${icon('Clapperboard', 17)}${pick('clip', clip, opts, 'Animation clip')}</div>
  <div class="transportControls">${transport}${btn('loop', 'Repeat', '', 'Loop playback', c.loop ? 'enabled' : '')}</div><output id="clock"></output>
  <div class="timeActions">${btn('deleteKeys', 'Trash2', '', 'Delete keys at playhead')}${btn('addKeys', 'DiamondPlus', 'Add key', 'Add transform keys · K', 'soft')}</div></div>
  <div class="timelineContent"><div class="trackLabels"><div>${icon('Bone', 15)}<b>${esc(pretty(bone))}</b><small>20 fps</small></div>
  ${CHANNELS.map((ch) => `<div>${icon(symbols[ch], 14)}${labels[ch]}${btn('key:' + ch, 'DiamondPlus', '', 'Insert or remove ' + ch)}</div>`).join('')}</div>
  <div id="tracks" style="--count:${count}"><div class="ruler">${ticks}</div>
- ${CHANNELS.map((ch) => `<div class="track" data-channel="${ch}">${(c.tracks[bone]?.[ch] || []).map((k) => `<button data-marker="${ch},${k.t}" class="marker" aria-label="${ch} at ${k.t}s" style="left:${(k.t / c.length) * 100}%" title="${k.t}s · Drag to retime"></button>`).join('')}</div>`).join('')}
- <div id="head"></div></div></div>`
+ ${CHANNELS.map((ch) => `<div class="track" data-channel="${ch}">${(c.tracks[bone]?.[ch] || []).map((k) => `<button data-marker="${ch},${k.t}" class="marker" aria-label="${ch} at ${k.t}s" style="left:${(k.t / c.length) * 100}%" title="${k.t}s · Drag or use left/right arrows to retime"></button>`).join('')}</div>`).join('')}
+ <div id="head"></div></div></div>`,
+  )
   displayTime()
 }
 function displayTime() {
@@ -616,7 +653,10 @@ function displayTime() {
     $('[data-do="key:' + ch + '"]')?.classList.toggle('keyed', !!atKey(ch))
   }
   $$('.marker').forEach((el) =>
-    el.classList.toggle('here', Number(el.dataset.marker.split(',')[1]) === snap(time)),
+    el.classList.toggle(
+      'here',
+      el === drag?.marker || Number(el.dataset.marker.split(',')[1]) === snap(time),
+    ),
   )
   requestDraw()
 }
@@ -687,21 +727,45 @@ function save() {
   renderStatus()
   toast('Project download requested')
 }
-function menu(anchor, items) {
-  popup.innerHTML = items.map((x) => (x ? btn(...x) : '<hr>')).join('')
-  popup.hidden = false
-  const rect = anchor.getBoundingClientRect()
+let menuAnchor
+function closeMenu(restore = false) {
+  if (popup.hidden) return
+  popup.hidden = true
+  menuAnchor?.setAttribute('aria-expanded', 'false')
+  if (restore) menuAnchor?.focus({ preventScroll: true })
+  menuAnchor = null
+}
+function positionMenu() {
+  if (!menuAnchor) return
+  const rect = menuAnchor.getBoundingClientRect()
   popup.style.left = clamp(rect.left, 6, innerWidth - popup.offsetWidth - 8) + 'px'
   popup.style.top = clamp(rect.bottom + 5, 6, innerHeight - popup.offsetHeight - 8) + 'px'
+}
+window.addEventListener('resize', positionMenu)
+function menu(anchor, items) {
+  menuAnchor = anchor
+  anchor.setAttribute('aria-expanded', 'true')
+  anchor.setAttribute('aria-controls', 'popup')
+  popup.innerHTML = items.map((x) => (x ? btn(...x) : '<hr>')).join('')
+  popup.hidden = false
+  popup.scrollTop = 0
+  positionMenu()
+  popup.querySelector('button:enabled')?.focus({ preventScroll: true })
 }
 let accept = null
 function dialog(heading, body, confirm, action, extra = '') {
   stop()
-  modal.innerHTML = `<div class="dialogTop"><h2>${esc(heading)}</h2>${btn('close', 'X', '', 'Close')}</div>
+  modal.innerHTML = `<div class="dialogTop"><h2 id="dialogTitle">${esc(heading)}</h2>${btn('close', 'X', '', 'Close')}</div>
  <div class="dialogBody">${body}<div id="dialogError" role="alert"></div></div>
  <div class="dialogFoot">${extra}${btn('close', '', confirm ? 'Cancel' : 'Done')}${confirm ? btn('confirm', '', confirm, '', 'primary') : ''}</div>`
   accept = action
+  modal.setAttribute('aria-labelledby', 'dialogTitle')
   if (!modal.open) modal.showModal()
+  const first = modal.querySelector(
+    '.dialogBody :is(input, select, textarea):enabled:not([type="checkbox"])',
+  )
+  ;(first || modal.querySelector('.dialogTop button')).focus({ preventScroll: true })
+  $('.dialogBody').scrollTop = 0
 }
 function done() {
   modal.close()
@@ -1017,11 +1081,26 @@ function help() {
  ]
    .map(([key, label]) => line(label, '<kbd>' + key + '</kbd>'))
    .join('')}
- <p class="note">Nak Voxel Studio 1.0 · Independent MIT-licensed editor. Not affiliated with Mojang or Microsoft. Project edits stay in memory until downloaded.</p>`,
+ <p class="note">Nak Voxel Studio 1.0.1 · Independent MIT-licensed editor. Not affiliated with Mojang or Microsoft. Project edits stay in memory until downloaded.</p>`,
   )
 }
 
+function visibleVoxel(index) {
+  const a = asset()
+  let id = a.voxels[index]?.b
+  if (!id) return false
+  while (id) {
+    if (hidden.has(id)) return false
+    id = a.bones.find((b) => b.id === id)?.parent
+  }
+  return true
+}
+function activeFace() {
+  if (pixelFace && !visibleVoxel(pixelFace.index)) pixelFace = null
+  return pixelFace
+}
 function paint(index, face, pixel, action = tool) {
+  if (!visibleVoxel(index)) return
   const a = asset(),
     v = a.voxels[index],
     f = FACES[face]
@@ -1076,7 +1155,9 @@ function handleField(el) {
   if (key === 'clip') return switchClip(value)
   if (key === 'color' || key === 'hex') return changeColor(value)
   if (key === 'face') {
+    if (!activeFace()) return
     pixelFace.face = FACES.indexOf(value)
+    requestDraw()
     return renderRight()
   }
   change(() => {
@@ -1283,6 +1364,9 @@ async function perform(code, el) {
     case 'eye':
       if (hidden.has(arg)) hidden.delete(arg)
       else hidden.add(arg)
+      hover = null
+      activeFace()
+      if (mode === 'Paint') renderRight()
       mesh = null
       renderLeft()
       requestDraw()
@@ -1433,7 +1517,7 @@ async function perform(code, el) {
       changeColor(arg)
       break
     case 'pixel':
-      if (pixelFace)
+      if (activeFace())
         change(() =>
           paint(
             pixelFace.index,
@@ -1445,7 +1529,7 @@ async function perform(code, el) {
       break
     case 'paintFace':
     case 'clearFace':
-      if (pixelFace)
+      if (activeFace())
         change(() => {
           const v = a.voxels[pixelFace.index],
             id = FACES[pixelFace.face]
@@ -1486,7 +1570,14 @@ async function perform(code, el) {
 const run = (action, el) => perform(action, el).catch(problem)
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-do]')
-  if (!e.target.closest('#popup') || el) popup.hidden = true
+  const inMenu = popup.contains(e.target)
+  if (!inMenu || el) closeMenu(inMenu)
+  const marker = e.target.closest('[data-marker]')
+  if (marker && e.detail === 0) {
+    stop()
+    time = Number(marker.dataset.marker.split(',')[1])
+    displayTime()
+  }
   if (el && !el.disabled) run(el.dataset.do, el)
   if (el && /^(clip|asset|bone|swatch):/.test(el.dataset.do)) document.body.classList.remove('showleft')
 })
@@ -1495,7 +1586,9 @@ document.addEventListener('keydown', (e) => {
   if (modal.open) {
     if (
       key === 'enter' &&
-      e.target.tagName === 'INPUT' &&
+      e.target.matches('input') &&
+      ['text', 'number'].includes(e.target.type) &&
+      !e.isComposing &&
       accept &&
       !modal.querySelector('[data-do="confirm"]').disabled
     ) {
@@ -1504,22 +1597,55 @@ document.addEventListener('keydown', (e) => {
     }
     return
   }
+  if (!popup.hidden) {
+    const items = [...popup.querySelectorAll('button:enabled')]
+    const i = items.indexOf(e.target)
+    if (key === 'escape') {
+      e.preventDefault()
+      closeMenu(true)
+    } else if (key === 'tab') {
+      if ((e.shiftKey && i === 0) || (!e.shiftKey && i === items.length - 1)) closeMenu(true)
+    } else if (['arrowdown', 'arrowup', 'home', 'end'].includes(key)) {
+      e.preventDefault()
+      const next =
+        key === 'home'
+          ? 0
+          : key === 'end'
+            ? items.length - 1
+            : (i + (key === 'arrowdown' ? 1 : -1) + items.length) % items.length
+      items[next].focus()
+    }
+    return
+  }
   if (e.target.matches('input,select,textarea,[contenteditable]')) {
     if (key === 'enter') e.target.blur()
     return
   }
   if (drag) return
+  if (e.target.dataset.marker && ['arrowleft', 'arrowright'].includes(key)) {
+    e.preventDefault()
+    const [channel, from] = e.target.dataset.marker.split(',')
+    const to = snap(+from + (key === 'arrowright' ? 1 : -1) / FPS)
+    if (to < 0 || to > activeClip().length) return
+    stop()
+    try {
+      retime(channel, +from, to)
+      $('[data-marker="' + channel + ',' + to + '"]').focus()
+    } catch (err) {
+      problem(err)
+    }
+    return
+  }
   let action
   if (e.ctrlKey || e.metaKey)
     action = { s: 'save', o: 'open', z: e.shiftKey ? 'redo' : 'undo', y: 'redo' }[key]
   else if (key === 'escape') {
-    popup.hidden = true
     selected.clear()
     outline = false
     tool = toolsets[mode][0][0]
     render()
   } else if (key === 'home') action = 'fit'
-  else if (key === ' ' && mode === 'Animate') action = 'play'
+  else if (key === ' ' && mode === 'Animate' && !e.target.closest('button,a')) action = 'play'
   else if (key === 'k' && mode === 'Animate') action = 'addKeys'
   else if (key === 'delete' || key === 'backspace')
     action = mode === 'Model' ? 'deleteCells' : mode === 'Animate' ? 'deleteKeys' : null
@@ -1589,8 +1715,8 @@ scene.addEventListener('pointerdown', (e) => {
     return
   }
   e.preventDefault()
-  popup.hidden = true
-  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+  closeMenu()
+  document.activeElement.blur()
   const [x, y] = coords(e),
     hit = renderer.pick(x, y)
   const handle = renderer.handles?.find((h) => Math.hypot(h.x - x, h.y - y) < 14)
@@ -1599,7 +1725,7 @@ scene.addEventListener('pointerdown', (e) => {
     tool === 'pan' ||
     (e.shiftKey && (e.button === 2 || mode !== 'Model' || (!hit && tool !== 'boxSelect')))
       ? 'pan'
-      : e.button === 2 || (e.altKey && mode !== 'Paint')
+      : e.button === 2 || (mode === 'Paint' ? !hit : e.altKey)
         ? 'orbit'
         : handle
           ? 'gizmo'
@@ -1757,6 +1883,21 @@ function endPointer(e) {
 }
 scene.addEventListener('pointerup', endPointer)
 scene.addEventListener('pointercancel', endPointer)
+// Replace only the dragged channel. Both the viewport and inspector sample
+// this temporary clip while the saved project stays untouched.
+function movedClip(channel, from, to) {
+  const c = activeClip(),
+    track = c.tracks[bone]
+  const keys = track[channel].map((k) => (k.t === from ? { ...k, t: to } : k)).sort((a, b) => a.t - b.t)
+  return { ...c, tracks: { ...c.tracks, [bone]: { ...track, [channel]: keys } } }
+}
+function retime(channel, from, to) {
+  check(!activeClip().tracks[bone][channel].some((k) => k.t === to), 'A key already exists at this time')
+  change(() => {
+    asset().clips[clip] = movedClip(channel, from, to)
+    time = to
+  })
+}
 function trackTime(x, rect) {
   return snap(clamp((x - rect.left) / rect.width, 0, 1) * activeClip().length)
 }
@@ -1767,6 +1908,7 @@ $('#timeline').addEventListener('pointerdown', (e) => {
     rect = tracks.getBoundingClientRect()
   const [channel, t] = marker?.dataset.marker.split(',') || []
   e.preventDefault()
+  document.activeElement.blur()
   stop()
   time = marker ? +t : trackTime(e.clientX, rect)
   drag = { action: 'scrub', channel, t: +t, rect, start: e.clientX, pointer: e.pointerId }
@@ -1780,6 +1922,10 @@ $('#timeline').addEventListener('pointermove', (e) => {
   time = trackTime(e.clientX, drag.rect)
   if (drag.channel) {
     const marker = $('[data-marker="' + drag.channel + ',' + drag.t + '"]')
+    drag.marker = marker
+    drag.preview = activeClip().tracks[bone][drag.channel].some((k) => k.t === time)
+      ? null
+      : movedClip(drag.channel, drag.t, time)
     if (marker) marker.style.left = (time / activeClip().length) * 100 + '%'
   }
   displayTime()
@@ -1788,16 +1934,15 @@ function endScrub(e) {
   const d = drag
   if (d?.action !== 'scrub' || d.pointer !== e.pointerId) return
   drag = null
-  if (d.moved && d.channel && d.t !== time && e.type === 'pointerup') {
-    try {
-      change(() => {
-        const keys = activeClip().tracks[bone][d.channel]
-        check(!keys.some((k) => k.t === time), 'A key already exists at this time')
-        keys.find((k) => k.t === d.t).t = time
-        keys.sort((a, b) => a.t - b.t)
-      })
-    } catch (err) {
-      problem(err)
+  if (d.moved && d.channel && d.t !== time) {
+    const target = time
+    time = d.t
+    if (e.type === 'pointerup') {
+      try {
+        return retime(d.channel, d.t, target)
+      } catch (err) {
+        problem(err)
+      }
     }
   }
   renderTimeline()

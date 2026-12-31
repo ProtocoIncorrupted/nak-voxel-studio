@@ -23,7 +23,7 @@ for (const name of [
   '.gitignore',
   'package.json',
   'package-lock.json',
-  'README.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'docs/ember-fox.png',
+  'README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'docs/ember-fox.png',
   'TEST-REPORT.md',
   'LICENSE',
   'THIRD_PARTY.txt',

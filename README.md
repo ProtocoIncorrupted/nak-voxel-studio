@@ -2,11 +2,13 @@
 
 **Create Minecraft Bedrock add-ons without writing code.** Build and paint voxels by hand, animate bones with keyframes, or connect a local AI agent to suggest edits you can review and undo.
 
-[Download the standalone editor and sample add-on](https://github.com/ProtocoIncorrupted/nak-voxel-studio/releases/tag/v1.0.0)
+[Download the standalone editor and sample add-on](https://github.com/ProtocoIncorrupted/nak-voxel-studio/releases/tag/v1.0.1)
 
-A visual voxel, texture and animation editor for **Minecraft Bedrock Edition 26.0** (JSON version 1.26.0). Version 1.0 builds one custom creature, one held item, or both in the same add-on. It has no Java Edition exporter. This is an independent open-source project without affiliation or endorsement from Mojang or Microsoft.
+A visual voxel, texture and animation editor for **Minecraft Bedrock Edition 26.0** (JSON version 1.26.0). Version 1.0.1 builds one custom creature, one held item, or both in the same add-on. It has no Java Edition exporter. This is an independent open-source project without affiliation or endorsement from Mojang or Microsoft.
 
 ![Ember Fox in the Nak Voxel Studio editor with the bone outliner and animation timeline](docs/ember-fox.png)
+
+[Release notes](CHANGELOG.md)
 
 ## Quickstart
 
@@ -24,7 +26,7 @@ The studio opens on **Ember Fox** with the Head bone selected. Press **Space** t
 2. In **Model**, choose **Add box**. Set integer origin, size and color. Existing cells stay intact. **A** adds one voxel to a face or ground, **E** erases, **V** selects. Click a bone to work on its whole set of voxels. Use **Shift-click** or **B** for a selection. A box selection reaches through the model. The inspector can move cells or rotate them in 90° increments. Edits that would overlap cells are rejected.
 3. Click **+** beside Outliner to create a bone for the selection, or use **Assign to bone**. Choose a parent, then set the pivot in the inspector. **P** shows draggable pivot handles. The bone menu can rename or merge a child into its parent. Hiding a bone hides its descendants from the viewport. Hidden bones still export.
 4. In **Paint**, pick a swatch or enter a hex color. Draw on a face to edit a pixel, then refine the 4 × 4 face in the inspector. **Alt-click** samples a color. The voxel brush replaces all face details on a cell. Fill traverses touching cells of the same base color, including across bones. The eraser restores the base color of a pixel. **Save PNG** exports the generated atlas.
-5. In **Animate**, select a bone and clip, scrub the ruler, and drag an axis handle using **G**, **R** or **S**. Numeric fields also set keys. **K** inserts a full transform pose. The diamond next to one channel toggles its key. Drag a timeline diamond to retime it or right-click to remove it. Clip duration changes proportionally retime all tracks. Edits that collapse two keys onto the same tick are rejected. **Space** previews the clip. Use **Ctrl+Z** and **Ctrl+Shift+Z** to undo or redo. Undo also restores the active tool, selection, hidden bones and chosen paint face.
+5. In **Animate**, select a bone and clip, scrub the ruler, and drag an axis handle using **G**, **R** or **S**. Numeric fields also set keys. **K** inserts a full transform pose. The diamond next to one channel toggles its key. Focus a diamond and press Enter to seek or the left and right arrow keys to move it one tick. Drag a timeline diamond to retime it or right-click to remove it. Clip duration changes proportionally retime all tracks. Edits that collapse two keys onto the same tick are rejected. **Space** previews the clip. Use **Ctrl+Z** and **Ctrl+Shift+Z** to undo or redo. Undo also restores the active tool, selection, hidden bones and chosen paint face.
 6. **Behavior** edits the selected asset's name, ID and inclusion. Entity settings cover health, movement, wandering, look behavior, gravity, collision and spawn egg colors. Items support nutrition, stack size, use duration, hand grip and mounting angle. Turn off Edible for a decorative held item. That removes its active use behavior.
 
 Drag empty space or right-drag to orbit. Shift-drag empty space or middle-drag to pan. Scroll to zoom. **Home** frames the model. Click the colored axis endpoints for fixed views. On a narrow screen use the two panel buttons near the top of the viewport. Desktop keyboard and mouse are recommended for precise work.
@@ -78,7 +80,7 @@ Each local preview needs fresh consent. Closing the dialog or switching back to 
 
 ## Build, test and reproduce
 
-The distributable includes a prebuilt editor. Development requires Node.js 22 or later and npm. Dependencies are pinned in `package-lock.json`. For the two browser tests, set `CHROME_PATH` to an installed Chrome or Chromium executable. The separate agent dialog test defaults to `/usr/bin/chromium` and runs offline with a controlled mock. It needs no model or credentials.
+The distributable includes a prebuilt editor. Development requires Node.js 22 or later and npm. Dependencies are pinned in `package-lock.json`. For the browser tests, set `CHROME_PATH` to an installed Chrome or Chromium executable. The separate agent dialog test defaults to `/usr/bin/chromium` and runs offline with a controlled mock. It needs no model or credentials.
 
 ```sh
 npm ci
@@ -86,6 +88,7 @@ npm run build
 npm run samples
 npm test
 npm run test:ui
+npm run test:ux
 node tests/qa-agent-dialog.mjs
 npm run package
 ```
