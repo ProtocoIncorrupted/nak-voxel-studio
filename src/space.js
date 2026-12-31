@@ -33,7 +33,10 @@ export function matrix(pivot, { position, rotation, scale }) {
 // Convert CSS pixels along the projected gizmo into the parent's local model units.
 export function axisDrag(handle, dx, dy) {
   const amount = dx * handle.u + dy * handle.v
-  return { amount, delta: amount / handle.pixelsPerUnit }
+  // In perspective, projected displacement is t * scale / (1 + t * depthSlope).
+  // A drag beyond the vanishing point has no finite in-front solution.
+  const denominator = handle.pixelsPerUnit - amount * (handle.depthSlope || 0)
+  return { amount, delta: denominator > 1e-8 ? amount / denominator : 0 }
 }
 export function transforms(a, clip, t) {
   let result = new Map()
@@ -80,9 +83,13 @@ export const faces = [
     [0, -1, 0],
   ],
 ]
-export function surface(asset, hidden = new Set()) {
+export function hiddenBones(asset, hidden) {
   const skip = new Set()
   for (const id of hidden) for (const b of descendants(asset, id)) skip.add(b)
+  return skip
+}
+export function surface(asset, hidden = new Set()) {
+  const skip = hiddenBones(asset, hidden)
   const cells = new Map()
   for (const v of asset.voxels) if (!skip.has(v.b)) cells.set(coord(v.p), v)
   let items = []
@@ -106,9 +113,18 @@ export function surface(asset, hidden = new Set()) {
   }
   return items
 }
-export function camera(asset) {
+export const DEFAULT_FOV = 45
+export function camera(asset, fov = DEFAULT_FOV) {
   const { center } = bounds(asset.voxels)
-  return { yaw: 32, pitch: 18, zoom: 1, pan: [0, 0], center: asset.voxels.length ? center : [0, 1, 0] }
+  return {
+    lens: 'perspective',
+    fov,
+    yaw: 32,
+    pitch: 18,
+    zoom: 1,
+    pan: [0, 0],
+    center: asset.voxels.length ? center : [0, 1, 0],
+  }
 }
 export function projection(cam, w, h, asset, thumbnail = false) {
   const y = cam.yaw * radians,
@@ -146,6 +162,42 @@ export function projection(cam, w, h, asset, thumbnail = false) {
     h / 2 + cam.pan[1] * h - unit * cam.offset[1],
     0,
   ]
+  if (cam.lens === 'perspective' && !thumbnail) {
+    // Fit the bounding sphere once at 1×. Orbit never pumps the scale;
+    // zoom magnifies about the orbit target instead of moving through the mesh.
+    const tangent = Math.tan((clamp(cam.fov || DEFAULT_FOV, 20, 85) * radians) / 2)
+    const focal = h / (2 * tangent)
+    const radius = (cam.radius ??= Math.max(3, Math.hypot(...bounds(asset.voxels).size) * 0.5))
+    const halfFit = Math.atan(Math.min(0.79 * w, 0.76 * h) / (2 * focal))
+    const distance = radius / Math.sin(halfFit)
+    const pixels = focal * cam.zoom,
+      near = 0.05
+    const mid = [w / 2 + cam.pan[0] * w, h / 2 + cam.pan[1] * h]
+    // Camera-space Z is positive in front of the eye.
+    const eye = (v) => {
+      const [u, v2, z] = project(sub(v, cam.center))
+      return [u, v2, distance - z]
+    }
+    const screen = ([x, y, z]) => [mid[0] + (pixels * x) / z, mid[1] + (pixels * y) / z, 1 / z]
+    const transform = (v) => {
+      const e = eye(v)
+      return e[2] >= near ? screen(e) : [NaN, NaN, -Infinity]
+    }
+    function floor(x, y) {
+      const u = (x - mid[0]) / pixels,
+        v = (y - mid[1]) / pixels
+      const dir = basis[0].map((n, i) => n * u + basis[1][i] * v - basis[2][i])
+      if (Math.abs(dir[1]) < 1e-9) return null
+      const t = -(cam.center[1] + distance * sp) / dir[1]
+      if (t < near) return null
+      return [
+        Math.floor(cam.center[0] + distance * basis[2][0] + t * dir[0]),
+        0,
+        Math.floor(cam.center[2] + distance * basis[2][2] + t * dir[2]),
+      ]
+    }
+    return { basis, project, eye, screen, transform, floor, near, unit: pixels / distance, origin: mid }
+  }
   const transform = (v) => add(origin, mult(project(sub(v, cam.center)), unit))
   const floor = (x, y) => {
     if (Math.abs(sp) < 0.012) return null
@@ -172,8 +224,18 @@ function drawFloor(ctx, view, w, h, a, grid) {
     fade.addColorStop(1, 'rgba(154,158,194,0)')
     ctx.strokeStyle = fade
     const line = (p1, p2) => {
-      ctx.moveTo(...P(p1).slice(0, 2))
-      ctx.lineTo(...P(p2).slice(0, 2))
+      if (view.eye) {
+        let a = view.eye(p1),
+          b = view.eye(p2)
+        if (a[2] < view.near && b[2] < view.near) return
+        if (a[2] < view.near) a = intersectNear(a, b, view.near)
+        if (b[2] < view.near) b = intersectNear(b, a, view.near)
+        ctx.moveTo(...view.screen(a).slice(0, 2))
+        ctx.lineTo(...view.screen(b).slice(0, 2))
+      } else {
+        ctx.moveTo(...P(p1).slice(0, 2))
+        ctx.lineTo(...P(p2).slice(0, 2))
+      }
     }
     const step = unit < 6 ? 8 : unit < 13 ? 4 : unit < 35 ? 2 : 1
     ctx.beginPath()
@@ -194,6 +256,7 @@ function drawFloor(ctx, view, w, h, a, grid) {
   if (a.voxels.length && view.basis[2][1] > 0.01) {
     let { center, size } = bounds(a.voxels)
     const [x, y] = P([center[0], 0, center[2]])
+    if (!Number.isFinite(x)) return
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(
@@ -218,7 +281,65 @@ function tint(c, l) {
     Math.min(255, (n >> 16) * l)
   )
 }
-// Orthographic software rasterizer. A depth and face buffer give precise picking
+// Clip before the divide. UVs are linearly interpolated in camera space.
+function intersectNear(a, b, near) {
+  const t = (near - a[2]) / (b[2] - a[2])
+  return a.map((v, i) => (i === 2 ? near : v + (b[i] - v) * t))
+}
+function perspectiveFace(renderer, view, m, corner, face, base, texture, id) {
+  const [, u, v] = faces[face]
+  let quad = [corner, add(corner, u), add(add(corner, u), v), add(corner, v)].map((p, i) => [
+    ...view.eye(point(m, p)),
+    Number(i === 1 || i === 2),
+    Number(i >= 2),
+  ])
+  if (quad.some((p) => p[2] < view.near)) {
+    const clipped = []
+    for (let i = 0; i < 4; i++) {
+      const a = quad[(i + 3) % 4],
+        b = quad[i]
+      if (a[2] < view.near !== b[2] < view.near) clipped.push(intersectNear(a, b, view.near))
+      if (b[2] >= view.near) clipped.push(b)
+    }
+    quad = clipped
+  }
+  const { W, H, d, hit, depth, color } = renderer
+  const verts = quad.map((p) => {
+    const [x, y, q] = view.screen(p)
+    return [x * d, y * d, q, p[3] * q, p[4] * q]
+  })
+  for (let k = 1; k < verts.length - 1; k++) {
+    const [a, b, c] = [verts[0], verts[k], verts[k + 1]]
+    const ux = b[0] - a[0],
+      uy = b[1] - a[1],
+      vx = c[0] - a[0],
+      vy = c[1] - a[1],
+      det = ux * vy - uy * vx
+    if (det < 0.002) continue
+    const l = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))),
+      r = Math.min(W, Math.ceil(Math.max(a[0], b[0], c[0])))
+    const t = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))),
+      bot = Math.min(H, Math.ceil(Math.max(a[1], b[1], c[1])))
+    for (let y = t; y < bot; y++)
+      for (let x = l, j = y * W + l; x < r; x++, j++) {
+        const dx = x + 0.5 - a[0],
+          dy = y + 0.5 - a[1],
+          i = (dx * vy - dy * vx) / det,
+          n = (ux * dy - uy * dx) / det,
+          o = 1 - i - n
+        if (i < -1e-7 || n < -1e-7 || o < -1e-7) continue
+        const q = o * a[2] + i * b[2] + n * c[2]
+        if (q <= depth[j]) continue
+        const pixel =
+          Math.min(3, Math.max(0, Math.floor((4 * (o * a[3] + i * b[3] + n * c[3])) / q))) +
+          4 * Math.min(3, Math.max(0, Math.floor((4 * (o * a[4] + i * b[4] + n * c[4])) / q)))
+        depth[j] = q
+        hit[j] = id + pixel
+        color[j] = texture ? texture[pixel] : base
+      }
+  }
+}
+// Perspective and orthographic software rasterizer. A depth and face buffer give precise picking
 // even if hardware WebGL is disabled or two limbs cross during animation.
 export class Renderer {
   constructor(canvas) {
@@ -262,7 +383,7 @@ export class Renderer {
           const U = dir(u),
             V = dir(v),
             det = U[0] * V[1] - V[0] * U[1]
-          if (det < 0.002) return null
+          if (!view.eye && det < 0.002) return null
           const normal = sub(point(m, n), origin)
           const light = 0.86 + dot(normal, [-0.18, 0.25, -0.101]) / Math.hypot(...normal)
           return { U, V, det, light }
@@ -275,16 +396,20 @@ export class Renderer {
       const { U, V, det, light } = face
       const voxel = a.voxels[i],
         texture = voxel.f?.[FACES[f]]
+      const l = light * (1 - shade)
+      const base = tint(voxel.c, l),
+        px = texture?.map((c) => tint(c, l)),
+        id = (i * 6 + f) * 16
+      if (view.eye) {
+        perspectiveFace(this, view, matrices.get(b), corner, f, base, px, id)
+        continue
+      }
       const [x, y, z] = mult(view.transform(point(matrices.get(b), corner)), d)
       const left = Math.max(0, Math.floor(x + Math.min(0, U[0]) + Math.min(0, V[0])))
       const top = Math.max(0, Math.floor(y + Math.min(0, U[1]) + Math.min(0, V[1])))
       const right = Math.min(W, Math.ceil(x + Math.max(0, U[0]) + Math.max(0, V[0])))
       const bottom = Math.min(H, Math.ceil(y + Math.max(0, U[1]) + Math.max(0, V[1])))
       if (left >= right || top >= bottom) continue
-      const l = light * (1 - shade)
-      const base = tint(voxel.c, l),
-        px = texture?.map((c) => tint(c, l)),
-        id = (i * 6 + f) * 16
       for (let row = top; row < bottom; row++) {
         const dy = row + 0.5 - y
         for (let col = left, j = row * W + left; col < right; col++, j++) {
@@ -331,14 +456,18 @@ export class Renderer {
       let p = point(matrices.get(bone.id), bone.pivot)
       if (opt.center) p = opt.center
       const [x, y] = view.transform(p)
+      if (!Number.isFinite(x)) return
       const colors = ['#ff708a', '#75e0ac', '#78afff']
       const parent = matrices.get(bone.parent) || identity
       for (let k = 0; k < 3; k++) {
         const dir = [0, 0, 0]
         dir[k] = 1
-        const [u, v] = view.project(sub(point(parent, dir), point(parent, [0, 0, 0])))
+        const step = sub(point(parent, dir), point(parent, [0, 0, 0]))
+        const end = view.transform(add(p, step))
+        const u = (end[0] - x) / view.unit,
+          v = (end[1] - y) / view.unit
         const n = Math.hypot(u, v)
-        if (n < 0.05) continue
+        if (!Number.isFinite(n) || n < 0.05) continue
         const X = x + (u * 68) / n,
           Y = y + (v * 68) / n
         ctx.beginPath()
@@ -355,7 +484,16 @@ export class Renderer {
         ctx.textAlign = 'center'
         ctx.font = 'bold 11px sans-serif'
         ctx.fillText('XYZ'[k], X, Y + 4)
-        this.handles.push({ x: X, y: Y, axis: k, u: u / n, v: v / n, pixelsPerUnit: n * view.unit })
+        const depthSlope = view.eye ? -dot(view.basis[2], step) / view.eye(p)[2] : 0
+        this.handles.push({
+          x: X,
+          y: Y,
+          axis: k,
+          u: u / n,
+          v: v / n,
+          pixelsPerUnit: n * view.unit * (1 + depthSlope),
+          depthSlope,
+        })
       }
       ctx.beginPath()
       ctx.arc(x, y, 5, 0, 7)

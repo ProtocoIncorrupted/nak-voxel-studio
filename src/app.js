@@ -42,23 +42,24 @@ import {
   descendants,
   setPixel,
 } from './model.js'
-import { Renderer, surface, faces, camera, axisDrag } from './space.js'
+import { Renderer, surface, hiddenBones, faces, camera, DEFAULT_FOV, axisDrag } from './space.js'
 import { sampleProject } from './sample.js'
 import { exportAddon, geometry } from './bedrock.js'
 import { importAddon } from './archive.js'
 import { voxelize } from './glb.js'
 import { localRequest, plan, recipe } from './agent.js'
+import { editorBridge } from './mcp-ui.js'
 
 document.body.innerHTML = markup()
 const scene = $('#scene'),
   renderer = new Renderer(scene),
   modal = $('dialog'),
   popup = $('#popup')
-let project = sampleProject(),
+let project = blankProject(),
   kind = 'entity',
-  mode = 'Animate',
-  tool = 'select',
-  bone = 'head',
+  mode = 'Model',
+  tool = 'add',
+  bone = 'root',
   clip = 'idle',
   time = 0,
   playing = false
@@ -74,7 +75,7 @@ let cam = camera(project.entity),
   mesh,
   stack = [],
   redo = [],
-  saved = JSON.stringify(project),
+  documentState = { saved: JSON.stringify(project) },
   dirty = false,
   raf = 0,
   drag = null,
@@ -93,6 +94,15 @@ const title = (text, items = '', symbol = '') =>
   `<div class="panelTitle">${icon(symbol, 17)}<h2>${esc(text)}</h2>${items}</div>`
 const section = (text, content, items = '') =>
   `<section class="section">${title(text, items)}${content}</section>`
+let mcpRevision = 0
+const bridge = editorBridge(() => ({
+  revision: [mcpRevision, kind, bone, clip].join(':'),
+  project: { title: project.title, namespace: project.namespace },
+  asset: { kind, name: asset().name, id: asset().id, voxelCount: asset().voxels.length,
+    bones: asset().bones.map(({id,parent,pivot}) => ({id,parent,pivot})),
+    clips: Object.fromEntries(Object.entries(asset().clips).map(([id,c]) => [id,c.length])) },
+  selectedBone: bone, selectedClip: clip,
+}), toast)
 const toolsets = {
   Model: [
     ['select', 'MousePointer2', 'Select · V'],
@@ -141,6 +151,7 @@ function problem(err) {
 function saveState() {
   return {
     raw: JSON.stringify(project),
+    documentState,
     kind,
     bone,
     clip,
@@ -164,8 +175,11 @@ function commit(before, redraw = true) {
   try {
     validate(project)
     const raw = JSON.stringify(project)
-    if (raw !== before.raw) historyPush(before)
-    dirty = saved !== raw
+    if (raw !== before.raw) {
+      mcpRevision++
+      historyPush(before)
+    }
+    dirty = documentState.saved !== raw
     mesh = null
     if (redraw) render()
   } catch (err) {
@@ -190,8 +204,11 @@ function restore(s) {
     s.mode !== mode ||
     s.raw.length < JSON.stringify(project).length / 2 ||
     s.raw.length > JSON.stringify(project).length * 2
+  mcpRevision++
   project = JSON.parse(s.raw)
-  dirty = saved !== s.raw
+  if (documentState !== s.documentState) selectionGroup = ''
+  documentState = s.documentState
+  dirty = documentState.saved !== s.raw
   kind = s.kind
   mode = s.mode
   bone = s.bone
@@ -234,19 +251,21 @@ function switchAsset(next) {
   resetView()
   render()
 }
-function load(p, unchanged) {
+function load(p, unchanged, preferredKind) {
   validate(p)
   historyPush(saveState())
+  mcpRevision++
   project = p
-  kind = p.entity.enabled ? 'entity' : 'item'
+  kind = preferredKind || (p.entity.enabled ? 'entity' : 'item')
   bone = asset().bones.some((b) => b.id === 'head') ? 'head' : 'root'
   clip = 'idle'
   mode = asset().voxels.length ? 'Animate' : 'Model'
   time = 0
-  if (unchanged) saved = JSON.stringify(p)
+  documentState = { saved: unchanged ? JSON.stringify(p) : null }
   selectionGroup = unchanged ? 'Project opened' : ''
-  dirty = JSON.stringify(p) !== saved
+  dirty = JSON.stringify(p) !== documentState.saved
   resetView()
+  if (!asset().voxels.length) tool = 'add'
   render()
 }
 function chooseBone(id, highlight = true) {
@@ -326,7 +345,7 @@ function render() {
 }
 function renderStatus() {
   $('#stats').innerHTML =
-    `<b><i></i>Bedrock Edition</b><span>${icon('Box', 13)} ${asset().voxels.length.toLocaleString('en-US')} voxels</span><span>${icon('Bone', 13)} ${asset().bones.length} bones</span>`
+    `<b><i></i>Bedrock Edition</b><span>${icon('Box', 13)} ${asset().voxels.length.toLocaleString('en-US')} ${asset().voxels.length === 1 ? 'voxel' : 'voxels'}</span><span>${icon('Bone', 13)} ${asset().bones.length} bones</span>`
   $('#status').innerHTML = dirty
     ? btn('save', 'Save', 'Save changes', 'Download project · Ctrl+S')
     : `<span>${icon('CircleDot', 12)} ${selectionGroup || 'Local project'}</span>`
@@ -381,7 +400,7 @@ function renderTools() {
   )
   updatePanel(
     $('#viewMode'),
-    `<button data-do="camera">${icon('Box', 15)} ${viewName()} ${icon('ChevronDown', 13)}</button>`,
+    `<button data-do="camera" aria-label="Camera view and field of view: ${viewName()}" title="Camera view and field of view">${icon('Box', 15)} ${viewName()} ${icon('ChevronDown', 13)}</button>`,
   )
   $('#tips').innerHTML =
     `<span>${icon('Mouse', 14)} Orbit</span><span><kbd>Shift</kbd> Pan</span><span>Scroll to zoom</span>`
@@ -397,7 +416,7 @@ function renderTools() {
   )
   $('#empty').innerHTML = asset().voxels.length
     ? ''
-    : `<b>Your canvas is ready</b><p>Add a box or convert a GLB model.</p><div>${btn('box', 'Box', 'Add box', '', 'primary')}${btn('glb', 'Import', 'Import GLB')}</div>`
+    : `<b>Start your model</b><p>Place your first voxel at the origin.</p><div>${btn('firstVoxel', 'Box', 'Add first voxel', '', 'primary')}${btn('examples', 'Boxes', 'Examples')}</div>`
   const text = {
     add: 'Click a face or the ground to add',
     erase: 'Drag across voxels to erase',
@@ -418,6 +437,7 @@ function renderTools() {
   axes()
 }
 function viewName() {
+  if (cam.lens === 'perspective') return 'Perspective · ' + cam.fov + '°'
   if (cam.pitch === 90) return 'Top'
   if (cam.pitch === -90) return 'Bottom'
   if (cam.pitch === 0)
@@ -498,6 +518,15 @@ function renderRight() {
             }),
           ) +
           toggle('loop', c.loop, 'Loop playback') +
+          (CHANNELS.some((ch) => c.tracks[bone]?.[ch]?.length)
+            ? btn(
+                'keyTiming',
+                'Diamond',
+                'Edit key timing',
+                'Edit key timing by channel and frame number',
+                'soft',
+              )
+            : '') +
           `<p class="note">${clipHint()}</p>`,
       )
   } else if (mode === 'Model') {
@@ -721,7 +750,7 @@ function download(name, data, type = 'application/octet-stream') {
 const baseName = () => project.title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 48) || 'Nak'
 function save() {
   download(baseName() + '.nak', JSON.stringify(project), 'application/json')
-  saved = JSON.stringify(project)
+  documentState.saved = JSON.stringify(project)
   dirty = false
   selectionGroup = 'Project downloaded'
   renderStatus()
@@ -753,20 +782,44 @@ function menu(anchor, items) {
   popup.querySelector('button:enabled')?.focus({ preventScroll: true })
 }
 let accept = null
+let dialogOrigin = null
 function dialog(heading, body, confirm, action, extra = '') {
+  if (!modal.open) {
+    const opener = document.activeElement
+    dialogOrigin = {
+      opener,
+      // A successful edit can redraw the entire inspector or timeline before
+      // the dialog closes. Resolve only its equivalent in the original panel.
+      panel: opener.closest('#left,#right,#stageTop,#stageBottom,#timeline,header,footer'),
+      action: opener.dataset.do,
+    }
+  }
   stop()
-  modal.innerHTML = `<div class="dialogTop"><h2 id="dialogTitle">${esc(heading)}</h2>${btn('close', 'X', '', 'Close')}</div>
+  modal.innerHTML = `<div class="dialogTop"><h2 tabindex="-1" id="dialogTitle">${esc(heading)}</h2>${btn('close', 'X', '', 'Close')}</div>
  <div class="dialogBody">${body}<div id="dialogError" role="alert"></div></div>
  <div class="dialogFoot">${extra}${btn('close', '', confirm ? 'Cancel' : 'Done')}${confirm ? btn('confirm', '', confirm, '', 'primary') : ''}</div>`
   accept = action
   modal.setAttribute('aria-labelledby', 'dialogTitle')
   if (!modal.open) modal.showModal()
-  const first = modal.querySelector(
-    '.dialogBody :is(input, select, textarea):enabled:not([type="checkbox"])',
+  const first = [...modal.querySelectorAll('.dialogBody :is(input, select, textarea):enabled')].find(
+    (el) => el.type !== 'hidden' && el.getClientRects().length,
   )
-  ;(first || modal.querySelector('.dialogTop button')).focus({ preventScroll: true })
+  ;(first || $('#dialogTitle')).focus({ preventScroll: true })
   $('.dialogBody').scrollTop = 0
 }
+modal.addEventListener('close', () => {
+  if (modal.open) return
+  const origin = dialogOrigin
+  dialogOrigin = null
+  // Respect native restoration, or focus that has since moved elsewhere.
+  if (!origin || (document.activeElement !== document.body && !modal.contains(document.activeElement))) return
+  const trigger = origin.opener.isConnected
+    ? origin.opener
+    : [...(origin.panel?.querySelectorAll('button:enabled') || [])].find(
+        (el) => origin.action && el.dataset.do === origin.action,
+      )
+  trigger?.focus({ preventScroll: true })
+})
 function done() {
   modal.close()
   accept = null
@@ -796,9 +849,30 @@ function exportDialog() {
     },
   )
 }
+const replacementNote = () =>
+  dirty
+    ? '<p role="note"><b>You have unsaved changes.</b> Cancel and save a .nak copy to keep them. Undo can restore this project during the session.</p>'
+    : ''
+function examplesDialog() {
+  dialog(
+    'Examples',
+    line(
+      'Start with',
+      '<select id="example"><option value="entity">Ember Fox · animated entity</option><option value="item">Sunberry Pop · held item</option></select>',
+    ) +
+      '<p>Open the Ember Grove sample pack with the selected model active.</p>' +
+      replacementNote(),
+    dirty ? 'Replace with example' : 'Open example',
+    () => {
+      const kind = $('#example').value
+      load(sampleProject(), true, kind)
+      done()
+    },
+  )
+}
 function projectDialog(create) {
   dialog(
-    create ? 'New project' : 'Project settings',
+    create ? 'New model' : 'Project settings',
     field('Pack name', 'packName', create ? 'My Add-on' : project.title, 'maxlength="48"') +
       field('Namespace', 'namespace', create ? 'nak_pack' : project.namespace, 'maxlength="32"') +
       (create
@@ -807,8 +881,9 @@ function projectDialog(create) {
             '<select id="initial"><option value="entity">Blank entity</option><option value="item">Blank held item</option><option value="both">Both assets</option></select>',
           )
         : '') +
-      '<p>Use a lowercase namespace with letters, digits or underscores. Start with a letter.</p>',
-    create ? 'Create' : 'Apply',
+      '<p>Use a lowercase namespace with letters, digits or underscores. Start with a letter.</p>' +
+      (create ? replacementNote() : ''),
+    create ? (dirty ? 'Replace with new model' : 'Create model') : 'Apply',
     () => {
       const p = create ? blankProject() : structuredClone(project)
       p.title = $('#packName').value.trim()
@@ -897,10 +972,16 @@ $('#upload').addEventListener('change', async (e) => {
       const p = /\.mcaddon$/i.test(file.name)
         ? importAddon(new Uint8Array(await file.arrayBuffer()))
         : parseProject(await file.text())
-      load(p, true)
-      selectionGroup = 'Project opened'
-      renderStatus()
-      toast('Opened ' + p.title)
+      const open = () => {
+        load(p, true)
+        toast('Opened ' + p.title)
+      }
+      if (dirty)
+        dialog('Open ' + p.title + '?', replacementNote(), 'Replace project', () => {
+          done()
+          open()
+        })
+      else open()
     }
   } catch (err) {
     problem(err)
@@ -965,16 +1046,18 @@ function agentDialog() {
   dialog(
     'AI Agent',
     `<div class="badge">Preview before applying</div>
- <p>Try a local recipe or connect your own running model. Every proposal is validated and can be undone in one step.</p>
- ${line('Source', '<select id="provider"><option value="demo">Offline recipes</option><option value="local">Local AI server</option></select>')}
+ <p>Connect a real MCP agent, try an offline recipe, or use a local model server. Every proposal is validated and can be undone in one step.</p>
+ ${line('Source', '<select id="provider"><option value="mcp">Connect an agent via MCP</option><option value="demo">Offline recipes (not AI)</option><option value="local">Local AI server</option></select>')}
  <div id="demo">${line('Edit', '<select id="recipe"><option value="tilt">Add a head tilt</option><option value="bounce">Add a bounce</option><option value="paint">Apply active color</option><option value="box">Add a starter cube</option></select>')}
  <p class="note">Deterministic example, no AI request. Targeting ${pretty(bone)} in ${labels[clip]}.</p></div>
  <div id="local" hidden><p>Use an OpenAI-compatible server on 127.0.0.1 with CORS enabled. Use a local model only. No credentials, cookies or saved settings.</p>
  ${field('Port', 'port', 1234, 'type="number" min="1024" max="65535"')}${field('Model ID', 'model', 'local-model', 'maxlength="100" autocomplete="off"')}
  <textarea id="prompt" maxlength="1000" placeholder="Give the selected bone a gentle nod in the idle clip"></textarea>
- <label class="consent"><input type="checkbox" id="consent">Send my prompt, bone list and pivots, clip names and durations, selection and voxel count to this local server once.</label></div>`,
+ <label class="consent"><input type="checkbox" id="consent">Send my prompt, bone list and pivots, clip names and durations, selection and voxel count to this local server once.</label></div>
+ ${bridge.markup()}`,
     'Preview edits',
     async () => {
+      if ($('#provider').value === 'mcp') return
       const local = $('#provider').value === 'local'
       const session = accept,
         confirm = modal.querySelector('[data-do="confirm"]')
@@ -1009,60 +1092,74 @@ function agentDialog() {
         confirm.disabled = false
       }
       if (controller.signal.aborted || accept !== session || !modal.open) return
-      const { next, summary } = plan(project, kind, commands)
-      const key = commands.find((x) => x.op === 'key')
-      const previewKey =
-        key &&
-        commands
-          .filter((x) => x.op === 'key' && x.clip === key.clip)
-          .sort(
-            (a, b) =>
-              Math.abs(b.value[0]) +
-              Math.abs(b.value[1]) +
-              Math.abs(b.value[2]) -
-              Math.abs(a.value[0]) -
-              Math.abs(a.value[1]) -
-              Math.abs(a.value[2]),
-          )[0]
-      dialog(
-        'Review edits',
-        `<div class="preview"><canvas id="agentPreview"></canvas></div><ol>${summary.map((s) => '<li>' + esc(s) + '</li>').join('')}</ol><p class="note">The project stays unchanged until you apply these edits.</p>`,
-        'Apply edits',
-        () => {
-          change(() => {
-            project = next
-            selected.clear()
-            hidden.clear()
-            if (key) {
-              mode = 'Animate'
-              clip = key.clip
-              time = previewKey.time
-              bone = previewKey.bone
-              tool = 'select'
-            } else if (commands.some((x) => x.op === 'box')) cam = camera(asset())
-          })
-          done()
-          toast('Edits applied · Ctrl+Z to undo')
-        },
-      )
-      const a = next[kind]
-      new Renderer($('#agentPreview')).draw(a, surface(a), camera(a), {
-        width: 640,
-        height: 320,
-        thumbnail: true,
-        clip: key ? a.clips[key.clip] : null,
-        time: previewKey?.time || 0,
-      })
+      reviewAgentEdits(commands)
     },
   )
-  $('#provider').onchange = () => {
+  bridge.mount(reviewAgentEdits)
+  const provider = $('#provider')
+  provider.onchange = () => {
     cancelPending()
-    const local = $('#provider').value === 'local'
-    $('#local').hidden = !local
-    $('#demo').hidden = local
+    $('#local').hidden = provider.value !== 'local'
+    $('#demo').hidden = provider.value !== 'demo'
+    $('#mcpPane').hidden = provider.value !== 'mcp'
+    modal.querySelector('[data-do="confirm"]').hidden = provider.value === 'mcp'
     $('#consent').checked = false
   }
+  provider.onchange()
 }
+function reviewAgentEdits(commands, stillCurrent = () => true, finished = null) {
+  const { next, summary } = plan(project, kind, commands)
+  const key = commands.find((x) => x.op === 'key')
+  const previewKey =
+    key &&
+    commands
+      .filter((x) => x.op === 'key' && x.clip === key.clip)
+      .sort(
+        (a, b) =>
+          Math.abs(b.value[0]) +
+          Math.abs(b.value[1]) +
+          Math.abs(b.value[2]) -
+          Math.abs(a.value[0]) -
+          Math.abs(a.value[1]) -
+          Math.abs(a.value[2]),
+      )[0]
+  dialog(
+    'Review edits',
+    `<div class="preview"><canvas id="agentPreview"></canvas></div><ol>${summary.map((s) => '<li>' + esc(s) + '</li>').join('')}</ol><p class="note">The project stays unchanged until you apply these edits.</p>`,
+    'Apply edits',
+    () => {
+      check(stillCurrent(), 'Editor changed or disconnected. Close this review and request a fresh proposal.')
+      change(() => {
+        project = next
+        selected.clear()
+        hidden.clear()
+        if (key) {
+          mode = 'Animate'
+          clip = key.clip
+          time = previewKey.time
+          bone = previewKey.bone
+          tool = 'select'
+        } else if (commands.some((x) => x.op === 'box')) cam = camera(asset())
+      })
+      onFinish('Applied by user')
+      done()
+      toast('Edits applied · Ctrl+Z to undo')
+    },
+  )
+  const a = next[kind]
+  new Renderer($('#agentPreview')).draw(a, surface(a), camera(a), {
+    width: 640,
+    height: 320,
+    thumbnail: true,
+    clip: key ? a.clips[key.clip] : null,
+    time: previewKey?.time || 0,
+  })
+
+  const onClose = () => onFinish('Dismissed by user')
+  function onFinish(result) { modal.removeEventListener('close', onClose); finished?.(result) }
+  if (finished) modal.addEventListener('close', onClose, {once:true})
+}
+
 function help() {
   dialog(
     'Studio shortcuts',
@@ -1081,7 +1178,7 @@ function help() {
  ]
    .map(([key, label]) => line(label, '<kbd>' + key + '</kbd>'))
    .join('')}
- <p class="note">Nak Voxel Studio 1.0.1 · Independent MIT-licensed editor. Not affiliated with Mojang or Microsoft. Project edits stay in memory until downloaded.</p>`,
+ <p class="note">Nak Voxel Studio 1.1.0 · Independent MIT-licensed editor. Not affiliated with Mojang or Microsoft. Project edits stay in memory until downloaded.</p>`,
   )
 }
 
@@ -1116,8 +1213,11 @@ function paint(index, face, pixel, action = tool) {
     return
   }
   if (action === 'fill') {
-    const map = new Map(a.voxels.map((v) => [coord(v.p), v])),
-      queue = [v],
+    // A hidden part is also a barrier: never paint it or flood through it.
+    const skip = hiddenBones(a, hidden)
+    const map = new Map()
+    for (const cell of a.voxels) if (!skip.has(cell.b)) map.set(coord(cell.p), cell)
+    const queue = [v],
       original = v.c
     while (queue.length) {
       const cell = queue.pop()
@@ -1157,8 +1257,14 @@ function handleField(el) {
   if (key === 'face') {
     if (!activeFace()) return
     pixelFace.face = FACES.indexOf(value)
+    const hadFocus = document.activeElement === el
     requestDraw()
-    return renderRight()
+    renderRight()
+    if (hadFocus && document.activeElement === document.body) {
+      const next = $('#right [data-field="face"]')
+      if (next?.getClientRects().length && !next.disabled) next.focus({ preventScroll: true })
+    }
+    return
   }
   change(() => {
     const b = boneData(),
@@ -1217,7 +1323,8 @@ function zoom(factor) {
   requestDraw()
 }
 function setView(id) {
-  if (id === 'home') cam = camera(asset())
+  if (id === 'home') cam = camera(asset(), cam.fov)
+  else if (id === 'ortho') cam.lens = 'ortho'
   else {
     const [y, p] = {
       front: [0, 0],
@@ -1227,6 +1334,7 @@ function setView(id) {
       back: [180, 0],
       bottom: [0, -90],
     }[id]
+    cam.lens = 'ortho'
     cam.yaw = y
     cam.pitch = p
     cam.pan = [0, 0]
@@ -1260,13 +1368,13 @@ async function perform(code, el) {
       break
     case 'file':
       menu(el, [
-        ['new', 'FilePlus2', 'New project'],
+        ['new', 'FilePlus2', 'New model'],
         ['open', 'FolderOpen', 'Open project or .mcaddon'],
         ['save', 'Save', 'Save project'],
         ['properties', 'Settings2', 'Project settings'],
         null,
         ['glb', 'Import', 'Convert GLB'],
-        ['sample', 'Boxes', 'Load example'],
+        ['sample', 'Boxes', 'Browse examples'],
         ['help', 'HelpCircle', 'Help & shortcuts'],
       ])
       break
@@ -1282,18 +1390,39 @@ async function perform(code, el) {
       switchAsset(arg)
       break
     case 'camera':
-      menu(
-        el,
-        ['home', 'front', 'back', 'left', 'right', 'top', 'bottom'].map((id) => [
+      menu(el, [
+        ['lens', 'Settings2', 'Perspective field of view…'],
+        ['view:ortho', 'Box', 'Orthographic'],
+        null,
+        ...['home', 'front', 'back', 'left', 'right', 'top', 'bottom'].map((id) => [
           'view:' + id,
           'View',
-          id === 'home' ? 'Three-quarter' : cap(id),
+          id === 'home' ? 'Three-quarter perspective' : cap(id),
         ]),
-      )
+      ])
+      break
+    case 'lens':
+      menu($('#viewMode button'), [
+        ...[25, 35, 45, 60, 75].map((deg) => [
+          'fov:' + deg,
+          cam.lens === 'perspective' && cam.fov === deg ? 'CircleDot' : 'View',
+          deg + '° ' + { 25: 'telephoto', 35: 'narrow', 45: 'normal', 60: 'wide', 75: 'ultrawide' }[deg],
+        ]),
+        null,
+        ['fov:reset', 'RotateCcw', 'Reset field of view (' + DEFAULT_FOV + '°)'],
+      ])
+      break
+    case 'fov':
+      cam.fov = arg === 'reset' ? DEFAULT_FOV : Number(arg)
+      cam.lens = 'perspective'
+      renderTools()
+      $('#viewMode button').focus({ preventScroll: true })
+      requestDraw()
       break
     case 'view':
       setView(arg)
       break
+    case 'newModel':
     case 'new':
       projectDialog(true)
       break
@@ -1306,8 +1435,9 @@ async function perform(code, el) {
     case 'open':
       filePicker(false)
       break
+    case 'examples':
     case 'sample':
-      load(sampleProject(), false)
+      examplesDialog()
       break
     case 'glb':
       filePicker(true)
@@ -1483,6 +1613,16 @@ async function perform(code, el) {
         }
       })
       break
+    case 'firstVoxel':
+      if (!a.voxels.length)
+        change(() => {
+          mode = 'Model'
+          tool = 'add'
+          a.voxels.push({ p: [0, 0, 0], b: bone, c: color })
+          hidden.clear()
+          cam = camera(a)
+        })
+      break
     case 'box':
       boxDialog()
       break
@@ -1541,6 +1681,9 @@ async function perform(code, el) {
     case 'texture':
       download(a.id + '.png', geometry(a, a.id).texture, 'image/png')
       break
+    case 'keyTiming':
+      keyTimingDialog()
+      break
     case 'play':
       play()
       break
@@ -1571,6 +1714,11 @@ const run = (action, el) => perform(action, el).catch(problem)
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-do]')
   const inMenu = popup.contains(e.target)
+  // A disclosure button is a toggle; don't close then reopen it on the same click.
+  if (!popup.hidden && el === menuAnchor) {
+    closeMenu(true)
+    return
+  }
   if (!inMenu || el) closeMenu(inMenu)
   const marker = e.target.closest('[data-marker]')
   if (marker && e.detail === 0) {
@@ -1897,6 +2045,55 @@ function retime(channel, from, to) {
     asset().clips[clip] = movedClip(channel, from, to)
     time = to
   })
+}
+// A numeric alternative to grabbing overlapping diamonds on a long clip.
+function keyTimingDialog() {
+  const c = activeClip()
+  const frames = Math.round(c.length * FPS)
+  const choices = CHANNELS.flatMap((ch) =>
+    (c.tracks[bone]?.[ch] || []).map((k) => ({ ch, t: k.t, frame: Math.round(k.t * FPS) })),
+  ).sort((a, b) => a.frame - b.frame)
+  if (!choices.length) return
+  const nearest = choices.reduce((best, k) => (Math.abs(k.t - time) < Math.abs(best.t - time) ? k : best))
+  const options = choices
+    .map(
+      (k, i) =>
+        `<option value="${i}" ${k === nearest ? 'selected' : ''}>${labels[k.ch]} · ${k.t.toFixed(2)} s · frame ${k.frame}</option>`,
+    )
+    .join('')
+  dialog(
+    'Edit key timing',
+    `<p>${esc(pretty(bone))} · ${esc(labels[clip])} · ${FPS} fps</p>` +
+      line('Keyframe', `<select id="timingKey">${options}</select>`) +
+      field(
+        'Destination frame',
+        'timingFrame',
+        nearest.frame,
+        `type="number" min="0" max="${frames}" step="1"`,
+      ) +
+      `<p class="note">Frames 0–${frames}. Keep the frame unchanged to jump without editing. Moving a key never replaces another key.</p>`,
+    'Apply',
+    () => {
+      const k = choices[Number($('#timingKey').value)]
+      const frame = $('#timingFrame').valueAsNumber
+      check(
+        Number.isInteger(frame) && frame >= 0 && frame <= frames,
+        `Enter a whole frame from 0 to ${frames}.`,
+      )
+      const to = frame / FPS
+      if (frame !== k.frame) retime(k.ch, k.t, to)
+      else {
+        time = k.t
+        displayTime()
+      }
+      done()
+      $(`[data-marker="${k.ch},${to}"]`)?.focus({ preventScroll: true })
+    },
+  )
+  $('#timingKey').onchange = (e) => {
+    $('#timingFrame').value = choices[Number(e.target.value)].frame
+    $('#dialogError').textContent = ''
+  }
 }
 function trackTime(x, rect) {
   return snap(clamp((x - rect.left) / rect.width, 0, 1) * activeClip().length)

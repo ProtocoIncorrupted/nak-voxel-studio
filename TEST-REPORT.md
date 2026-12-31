@@ -1,4 +1,19 @@
-# Nak Voxel Studio 1.0 verification (historical baseline)
+# Nak Voxel Studio 1.1.0 verification
+
+**Scope:** local integration build based on `e6814a76b990f66f78e1fba21f0d10fc18b41233`. No live site, remote branch or installed Minecraft world is changed by this bundle.
+
+| Check | Result |
+| --- | --- |
+| Node tests | 32 passed, including lens projection/picking, model math, add-on round-trip, release packaging and offline model transport |
+| Compiled editor on Chromium | Direct file and loopback HTTP editor workflows passed: create a blank entity; first voxel; load entity or held-item example; save; recover a replaced project; select, paint, animate; export and reopen the downloaded pack |
+| Combined UX regressions | Perspective presets/reset and fixed orthographic views, hidden-cell paint boundaries, keyboard face focus, exact retiming of overlapping keys, menu/dialog focus continuity, and compact layout hit-testing passed |
+| Real MCP workflow | Verified stdio initialize/list/call, loopback editor pairing, bounded context, review before apply, single undo, rejecting a stale revision, and revoking sharing. No model inference, credentials or paid API calls |
+| Local Codex CLI interoperability | Installed Codex app-server discovered both tools using an isolated temporary configuration. No modifications to a real user configuration |
+| Pre-existing local model path | Mocked, opt-in local model response, source-switch cancellation, review/apply/undo, and exact project round trip passed |
+
+**Test environment:** Linux, Node v24.24.0, Chromium 158.0.8127.0, Codex CLI 0.172.0-alpha.2. Responsive tests use browser viewports, not physical phones. Windows PowerShell handoff and Claude Code were not executed; their generated commands were checked for expected form. No live model, Minecraft runtime or newly published deployment was tested. This update does not guarantee identical visuals on all devices.
+
+## Historical 1.0 validation (not rerun in full for 1.1.0)
 
 **Bedrock runtime behavior remains unverified.** This build targets Bedrock Edition 26.0 (1.26.0 in the files). Java Edition is outside the scope of the exporter.
 

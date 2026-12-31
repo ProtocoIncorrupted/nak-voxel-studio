@@ -268,7 +268,7 @@ export const input = (field, value, type = 'text', attrs = '') =>
 export const logo =
   '<svg width="31" height="34" viewBox="0 0 32 34" fill="none"><path d="M16 0 31 8 16 16 1 8z" fill="#cfbaff"/><path d="M1 10 7 13.2 11 23v-7.7l4 2.2V34L9 30.8 5 21v7.6l-4-2.2z" fill="#af87ff"/><path d="M17 17.5 31 10v16.4L17 34z" fill="#8558f4"/><path d="m21 20 6-3.3v6.9l-6 3.2z" fill="#c0a6ff"/></svg>'
 export function markup() {
-  return `<header><div class="brand">${logo}<b>Nak <span>Voxel Studio</span></b></div><div class="fileButton"><button data-do="file" id="file" title="Project menu">${icon('FolderOpen')}<span id="title"></span>${icon('ChevronDown', 14)}</button></div>
+  return `<header><div class="brand">${logo}<b>Nak <span>Voxel Studio</span></b></div><div class="fileButton">${button('newModel', 'Plus', 'New model', '', 'newModel')}<button data-do="file" id="file" aria-label="Project menu" title="Project menu">${icon('FolderOpen')}<span id="title"></span>${icon('ChevronDown', 14)}</button></div>
  <nav>${['Model', 'Paint', 'Animate', 'Behavior'].map((m) => button('mode:' + m, symbols[m], m, m + ' workspace')).join('')}</nav>
  <div class="headActions">${button('agent', 'Sparkles', 'AI Agent', '', 'agent')}${button('export', 'Download', 'Export', '', 'primary')}</div></header>
  <main><aside id="left"></aside><section id="stage"><canvas id="scene" aria-label="3D voxel editor"></canvas>

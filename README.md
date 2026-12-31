@@ -2,9 +2,9 @@
 
 **Create Minecraft Bedrock add-ons without writing code.** Build and paint voxels by hand, animate bones with keyframes, or connect a local AI agent to suggest edits you can review and undo.
 
-[Download the standalone editor and sample add-on](https://github.com/ProtocoIncorrupted/nak-voxel-studio/releases/tag/v1.0.1)
+[Open the included editor](build/Nak%20Voxel%20Studio.html) · [Sample add-on](samples/Ember%20Grove.mcaddon) · [Published releases](https://github.com/ProtocoIncorrupted/nak-voxel-studio/releases)
 
-A visual voxel, texture and animation editor for **Minecraft Bedrock Edition 26.0** (JSON version 1.26.0). Version 1.0.1 builds one custom creature, one held item, or both in the same add-on. It has no Java Edition exporter. This is an independent open-source project without affiliation or endorsement from Mojang or Microsoft.
+A visual voxel, texture and animation editor for **Minecraft Bedrock Edition 26.0** (JSON version 1.26.0). Version 1.1.0 builds one custom creature, one held item, or both in the same add-on. It has no Java Edition exporter. This is an independent open-source project without affiliation or endorsement from Mojang or Microsoft.
 
 ![Ember Fox in the Nak Voxel Studio editor with the bone outliner and animation timeline](docs/ember-fox.png)
 
@@ -12,24 +12,22 @@ A visual voxel, texture and animation editor for **Minecraft Bedrock Edition 26.
 
 ## Quickstart
 
-Choose **Code → Download ZIP** on GitHub, or clone this repository. The standalone editor is included. To try the workflow, add a voxel to Ember Fox, paint its face, then open **Animate** and press **Space**. Use **Save project** to keep an editable copy before exporting.
-
-
+Choose **Code → Download ZIP** on GitHub, or clone this repository. The standalone editor is included. On first launch you already have a blank entity. Click **Add first voxel**, then click a voxel face to build outward. To try an animated rig, choose **Examples → Ember Fox → Open example**, then press **Space**. Use **Save project** to keep an editable copy before exporting.
 
 Extract the whole ZIP first. On Windows, double-click `Launch Nak Voxel Studio.cmd`. On any desktop, open `build/Nak Voxel Studio.html` in a modern browser. The standalone HTML has the same editor, fonts and sample art. No install, login or network connection is required to edit or export. If a managed browser blocks local HTML, see the optional local server below.
 
-The studio opens on **Ember Fox** with the Head bone selected. Press **Space** to play Idle. Open the asset picker at the top of the Outliner to switch to the **Sunberry Pop** held item. The project name in the top bar opens the file menu. **Save project** downloads a `.nak` JSON file. All edits live in memory until you save. Keep the project file, including when a browser preview prevents downloads. If embedded controls are restricted, download the HTML and open it directly.
+The editor starts in **Model** with **Root** and the Add voxel brush selected. **New model** in the top bar creates an entity, held item or both. The folder button beside it opens the project menu, including **Browse examples**. Both **Ember Fox** and **Sunberry Pop** are included in the example pack. **Save project** downloads a `.nak` JSON file. All edits live in memory until you save. Keep the project file, including when a browser preview prevents downloads. If embedded controls are restricted, download the HTML and open it directly.
 
 ## Make a creature or item
 
-1. Choose **New project**, name the pack, and start with an entity, a held item or both. Pick a distinct namespace such as `studio_lantern`. The namespace and the asset ID form its game identifier. Keep them stable if a world already refers to the asset.
+1. Choose **New model**, name the pack, and start with an entity, a held item or both. Pick a distinct namespace such as `studio_lantern`. The namespace and the asset ID form its game identifier. Keep them stable if a world already refers to the asset.
 2. In **Model**, choose **Add box**. Set integer origin, size and color. Existing cells stay intact. **A** adds one voxel to a face or ground, **E** erases, **V** selects. Click a bone to work on its whole set of voxels. Use **Shift-click** or **B** for a selection. A box selection reaches through the model. The inspector can move cells or rotate them in 90° increments. Edits that would overlap cells are rejected.
 3. Click **+** beside Outliner to create a bone for the selection, or use **Assign to bone**. Choose a parent, then set the pivot in the inspector. **P** shows draggable pivot handles. The bone menu can rename or merge a child into its parent. Hiding a bone hides its descendants from the viewport. Hidden bones still export.
-4. In **Paint**, pick a swatch or enter a hex color. Draw on a face to edit a pixel, then refine the 4 × 4 face in the inspector. **Alt-click** samples a color. The voxel brush replaces all face details on a cell. Fill traverses touching cells of the same base color, including across bones. The eraser restores the base color of a pixel. **Save PNG** exports the generated atlas.
-5. In **Animate**, select a bone and clip, scrub the ruler, and drag an axis handle using **G**, **R** or **S**. Numeric fields also set keys. **K** inserts a full transform pose. The diamond next to one channel toggles its key. Focus a diamond and press Enter to seek or the left and right arrow keys to move it one tick. Drag a timeline diamond to retime it or right-click to remove it. Clip duration changes proportionally retime all tracks. Edits that collapse two keys onto the same tick are rejected. **Space** previews the clip. Use **Ctrl+Z** and **Ctrl+Shift+Z** to undo or redo. Undo also restores the active tool, selection, hidden bones and chosen paint face.
+4. In **Paint**, pick a swatch or enter a hex color. Draw on a face to edit a pixel, then refine the 4 × 4 face in the inspector. **Alt-click** samples a color. The voxel brush replaces all face details on a cell. Fill traverses touching cells of the same base color, including across visible bones. Hidden bones and their descendants are barriers: their cells and painted detail are not touched. The eraser restores the base color of a pixel. **Save PNG** exports the generated atlas.
+5. In **Animate**, select a bone and clip, scrub the ruler, and drag an axis handle using **G**, **R** or **S**. Numeric fields also set keys. **K** inserts a full transform pose. The diamond next to one channel toggles its key. Focus a diamond and press Enter to seek or the left and right arrow keys to move it one tick. Drag a timeline diamond to retime it or right-click to remove it. If diamonds overlap, open **Inspector → Clip settings → Edit key timing** to pick a key by channel and exact frame. Apply the same frame to seek without changing the project, or enter a free destination frame to move it. Clip duration changes proportionally retime all tracks. Edits that collapse two keys onto the same tick are rejected. **Space** previews the clip. Use **Ctrl+Z** and **Ctrl+Shift+Z** to undo or redo. Undo also restores the active tool, selection, hidden bones and chosen paint face.
 6. **Behavior** edits the selected asset's name, ID and inclusion. Entity settings cover health, movement, wandering, look behavior, gravity, collision and spawn egg colors. Items support nutrition, stack size, use duration, hand grip and mounting angle. Turn off Edible for a decorative held item. That removes its active use behavior.
 
-Drag empty space or right-drag to orbit. Shift-drag empty space or middle-drag to pan. Scroll to zoom. **Home** frames the model. Click the colored axis endpoints for fixed views. On a narrow screen use the two panel buttons near the top of the viewport. Desktop keyboard and mouse are recommended for precise work.
+Drag empty space or right-drag to orbit. Shift-drag empty space or middle-drag to pan. Scroll to zoom. **Home** frames the model. Choose **Camera → Lens** for a 25°, 35°, 45°, 60° or 75° perspective field of view; Reset restores 45°. Axis views remain orthographic. The lens is a view setting, not a model edit. Click the colored axis endpoints for fixed views. On a narrow screen use the two panel buttons near the top of the viewport. Desktop keyboard and mouse are recommended for precise work.
 
 ## Install a Bedrock pack
 
@@ -70,9 +68,22 @@ The importer samples triangle surfaces using the active glTF 2.0 scene and stati
 - Project JSON is limited to 16 MiB. Studio add-on reads are capped at 16 MiB. The archive reader only reads the expected nested resource pack and icon, with bounded decompression. It does not extract user-controlled paths.
 - A software depth buffer provides orbiting and pixel picking without a GPU requirement. Very large rigs and atlases can slow playback. Solid voxels of the same color and bone merge into cuboids at export. Individually painted faces retain their tiles.
 
+## Pair a real MCP agent
+
+1. Extract the **source ZIP** (or clone and run `npm ci && npm run build`); the standalone HTML alone does not contain a Node server. Install Node 22+ and a local MCP client, such as Codex or Claude Code.
+2. Open **AI Agent → Connect an agent via MCP → Connect your agent**. Choose your shell/client and copy the setup command or instructions for your coding agent. Run the command in the extracted project folder. It registers a stdio server using the absolute path, without an API key.
+3. Restart the local client or reload its MCP servers. Open **http://127.0.0.1:46461/studio** on that computer, reopen your saved project if necessary, then click **AI Agent → Enable sharing with local agent**. A connected status requires a real MCP initialize/initialized exchange. A different tab, the hosted demo or a file opened from disk cannot silently share your model.
+4. Try asking your agent: “Inspect my selected bone, then propose moving its pivot one unit upward.” The agent reads `nak_get_context` and can call `nak_propose_edits` with the returned revision and 1–24 typed recolor, box, pivot or key commands. Open **AI Agent → Review proposal**, inspect the 3D preview and choose **Apply edits** or cancel. One undo reverts the batch. Changed revisions invalidate pending proposals.
+
+**Checks:** `node tests/mcp-browser.mjs` exercises real stdio and browser review/apply/undo; `node tests/mcp-codex.mjs` verifies tool registration using an installed Codex CLI with an isolated temporary configuration. Neither uses model inference.
+
+**Scope:** One editor and one agent at a time. The stdio process serves the editor only on numeric loopback. Browser writes require the matching Host and Origin; an in-memory token authorizes only the paired tab. The agent can read the title, namespace, selected asset and bone, rig pivots, clip lengths and voxel count. It cannot read arbitrary files, run shell commands, see raw voxel textures or apply edits itself through these tools. Your agent/provider may receive the shared context. **Disconnect** revokes access immediately; without a recent editor heartbeat the tools refuse requests. Closing the local agent stops the companion. Don't forward the port. Remote cloud agents, a remote ChatGPT tab or a hosted editor cannot connect this way.
+
+If the port is busy, quit another Nak MCP client first. Without the bridge, the entire editor still works offline. The recipe demo uses no AI. The separate local-model option below is not MCP.
+
 ## Optional local AI
 
-**AI Agent** defaults to deterministic offline recipes. To use a model, run a trusted local OpenAI-compatible server and choose **Local AI server**. Set the port and model ID. The app accepts only `http://127.0.0.1:<port>/v1/chat/completions` with no authentication, no redirects, omitted cookies and no referrer. There is no cloud API key field or automatic connection. Use a model that runs locally and does not forward requests. The studio has no control over a separate server's own logging or billing.
+**AI Agent** opens the MCP connection panel. The separate **Offline recipes (not AI)** option never contacts a model. To use a model, run a trusted local OpenAI-compatible server and choose **Local AI server**. Set the port and model ID. The app accepts only `http://127.0.0.1:<port>/v1/chat/completions` with no authentication, no redirects, omitted cookies and no referrer. There is no cloud API key field or automatic connection. Use a model that runs locally and does not forward requests. The studio has no control over a separate server's own logging or billing.
 
 The server must permit CORS from the editor's origin. Use a loopback-only server and allow only the origin you need. If your server disallows the opaque origin of local files, launch the studio through `npm start` and authorize that specific local origin. Do not expose an unauthenticated service on a public interface.
 
@@ -88,8 +99,9 @@ npm run build
 npm run samples
 npm test
 npm run test:ui
-npm run test:ux
-node tests/qa-agent-dialog.mjs
+npm run test:update
+# Optional: verifies discovery with an installed Codex CLI, no model call
+node tests/mcp-codex.mjs
 npm run package
 ```
 
@@ -105,7 +117,7 @@ The Playwright test uses an installed Chromium or Chrome. Set `CHROME_PATH` to t
 | --- | --- |
 | `src/app.js`, `src/ui.js`, `src/style.css` | Workspace, gestures, tools, dialogs and history |
 | `src/model.js`, `src/sample.js` | Project schema, validation, interpolation and original samples |
-| `src/space.js` | Hierarchical matrices, orthographic projection, rasterization and picking |
+| `src/space.js` | Hierarchical matrices, perspective and orthographic projection, rasterization and picking |
 | `src/glb.js` | Restricted binary glTF conversion |
 | `src/agent.js` | Opt-in local model transport and checked edit plans |
 | `src/bedrock.js`, `src/archive.js` | Geometry merging, UV tiles, controllers, PNG and pack I/O |

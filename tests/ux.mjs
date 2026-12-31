@@ -38,6 +38,13 @@ const reachable = (el) =>
   })
 try {
   await page.setContent(await readFile('build/Nak Voxel Studio.html', 'utf8'))
+  for (const [w, h] of [[320, 240], [390, 844], [720, 600], [940, 540], [1366, 768]]) {
+    await resize(w, h)
+    for (const id of ['newModel', 'file', 'firstVoxel', 'examples', 'mode:Model', 'export'])
+      check(await reachable(button(id)), 'onboarding control clipped: ' + id + ' at ' + w)
+  }
+  await button('examples').click()
+  await button('confirm').click()
   await page.waitForSelector('.marker')
   await button('tool:rotation').click()
   await button('file').press('Enter')
@@ -54,7 +61,7 @@ try {
   await button('file').click()
   await button('new').press('Enter')
   check(await focused(find('#packName')), 'pack name focus')
-  check((await page.getByRole('dialog', { name: 'New project' }).count()) === 1, 'dialog name')
+  check((await page.getByRole('dialog', { name: 'New model' }).count()) === 1, 'dialog name')
   await key('Escape')
   await find('dialog').waitFor({ state: 'hidden' })
   check(await focused(button('file')), 'dialog focus return')
@@ -118,7 +125,7 @@ try {
   await page.mouse.down()
   await page.mouse.move(c.x + point.x, c.y + point.y, { steps: 8 })
   await page.mouse.up()
-  check(await button('undo').isDisabled(), 'empty drag painted')
+  check(!(await find('#status [data-do=save]').count()), 'empty drag painted')
   await button('fit').click()
   await canvas.click({ position: point, modifiers: ['Alt'] })
   const pixel = button('pixel:0')

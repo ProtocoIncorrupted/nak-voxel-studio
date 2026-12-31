@@ -39,6 +39,8 @@ try {
       .locator('[data-do="' + name + '"]')
       .first()
       .click()
+  await click('examples')
+  await click('confirm')
   const title = () => page.locator('dialog h2').innerText()
   const choose = (sel) => page.locator('#provider').selectOption(sel)
   const local = async () => {
