@@ -1,0 +1,9 @@
+node_modules/
+build/*
+!build/Nak Voxel Studio.html
+release/
+*.log
+
+.env
+.env.*
+reports/

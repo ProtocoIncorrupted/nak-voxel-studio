@@ -1,0 +1,82 @@
+Nak Voxel Studio 1.0 verification
+
+npm test
+> nak-voxel-studio@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ a nested rig preserves the pivot, interpolated pose and tracks when renamed (6.833601ms)
+✔ item use and entity air map separately; all three clip interpolations match exported ticks (7.736392ms)
+✔ an axis-constrained drag tracks the pointer through rotated/scaled parents and oblique views (21.596026ms)
+✔ project round trip, rename and hierarchy references (214.583333ms)
+✔ bounds, overlap and unsafe project data rejected (2.09595ms)
+✔ sample interpolation and child pivot in a moving hierarchy (2.285576ms)
+✔ orthographic ground placement agrees with projected points (44.004744ms)
+✔ paint is face-local and retains the base voxel color (0.522367ms)
+✔ indexed GLB generates distinct colored, bounded cells (5.966866ms)
+✔ GLB rejects size, cycles, off-buffer access, invalid indices, external resources and excess sampling (1119.648439ms)
+✔ agent preview is atomic, validates effects and enforces limits (69.235149ms)
+✔ local transport is opt-in, strips ambient credentials, refuses redirects and rejects bad responses (158.855909ms)
+✔ material omission and unconfigured PBR use glTF white, not editor purple (7.840639ms)
+✔ linear PBR factors use the sRGB curve including dark colors (1.243284ms)
+✔ invalid PBR values and invalid material references produce actionable errors (1.189593ms)
+✔ one strided triangle becomes a bounded shell, not its entire box (2.190212ms)
+✔ nested rotated/scaled node matches equivalent column-major matrix transform (2.305696ms)
+✔ visibility encloses a creature moving eight blocks away from its resting geometry (6.531236ms)
+✔ nested parent motion, scale and intermediate rotations remain inside exported bounds (19.409901ms)
+✔ nested packs have matching dependencies and unique module and header UUIDs across exports (755.196706ms)
+✔ both sample assets resolve render, geometry, texture, animation, controller, behavior and display references (62.606615ms)
+✔ reopening Studio exports preserves rig, settings, timelines and pixels, omits excluded assets (480.369809ms)
+✔ cuboids reconstruct all cells with original color and parent (47.328964ms)
+✔ PNG atlas stores painted pixels at the UV assigned to the intended face (2.688724ms)
+✔ step exports pre/post pairs, smooth exports sampled positions (12.516403ms)
+✔ unsupported, truncated and damaged archives are rejected (163.781225ms)
+✔ held-only exports can be decorative, with no server eating action or hidden entity (30.796155ms)
+✔ both fully face-painted assets reopen from .nak and embedded addon copy (5378.427893ms)
+✔ local provider observes cancellation without sending credentials or using the network (2.298926ms)
+✔ release rebuilds the HTML and samples before creating the source ZIP (1875.406108ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11895.117844
+Exit 0
+
+CHROME_PATH=/usr/bin/chromium npm run test:ui
+> nak-voxel-studio@1.0.0 test:ui
+> node tests/browser.mjs
+
+PASS compiled http entry, rendered model and three timeline channels
+PASS scrub, play/pause, insert, drag, undo/redo, delete, retime and switch entity clips
+PASS box modeling, group assignment, pivot, hierarchy, visibility and transforms
+PASS canvas picking, 4x4 brush, face fill and texture download
+PASS behavior editing, held asset use keys and offline agent preview/apply/undo
+PASS consent and one intercepted mock API call, no actual server or account
+PASS actual project and .mcaddon downloads, nested packs, exact snapshot match
+PASS direct voxel add, erase and draggable transform gizmo
+PASS new project, .nak open, GLB conversion with undo/redo, actual .mcaddon reopen
+PASS four-turn grid stability, paint-face undo and restored group selection
+PASS five viewport widths, side drawer, no uncaught page errors or unexpected network requests
+Exit 0
+
+CHROME_PATH=/usr/bin/chromium NAK_OPEN=offline npm run test:ui
+> nak-voxel-studio@1.0.0 test:ui
+> node tests/browser.mjs
+
+PASS compiled offline entry, rendered model and three timeline channels
+PASS scrub, play/pause, insert, drag, undo/redo, delete, retime and switch entity clips
+PASS box modeling, group assignment, pivot, hierarchy, visibility and transforms
+PASS canvas picking, 4x4 brush, face fill and texture download
+PASS behavior editing, held asset use keys and offline agent preview/apply/undo
+PASS actual project and .mcaddon downloads, nested packs, exact snapshot match
+PASS direct voxel add, erase and draggable transform gizmo
+PASS new project, .nak open, GLB conversion with undo/redo, actual .mcaddon reopen
+PASS four-turn grid stability, paint-face undo and restored group selection
+PASS five viewport widths, side drawer, no uncaught page errors or unexpected network requests
+Exit 0
+
+CHROME_PATH=/usr/bin/chromium node tests/qa-agent-dialog.mjs
+PASS offline UI: opt-in, source switch, cancel during request and review, apply/undo/redo, settings and exact file round trip
+Exit 0
